@@ -1,6 +1,6 @@
 module challenge::arena;
 
-use challenge::hero::Hero;
+use challenge::hero::{Self, Hero};
 use sui::event;
 
 // ========= STRUCTS =========
@@ -28,28 +28,58 @@ public struct ArenaCompleted has copy, drop {
 
 public fun create_arena(hero: Hero, ctx: &mut TxContext) {
 
-    // TODO: Create an arena object
-        // Hints:
-        // Use object::new(ctx) for unique ID
-        // Set warrior field to the hero parameter
-        // Set owner to ctx.sender()
-    // TODO: Emit ArenaCreated event with arena ID and timestamp (Don't forget to use ctx.epoch_timestamp_ms(), object::id(&arena))
-    // TODO: Use transfer::share_object() to make it publicly tradeable
+    // Create an arena object
+    let arena = Arena {
+        id: object::new(ctx),
+        warrior: hero,
+        owner: tx_context::sender(ctx),
+    };
+    
+    // Emit ArenaCreated event with arena ID and timestamp
+    event::emit(ArenaCreated {
+        arena_id: object::id(&arena),
+        timestamp: tx_context::epoch_timestamp_ms(ctx),
+    });
+    
+    // Use transfer::share_object() to make it publicly tradeable
+    transfer::share_object(arena);
 }
 
 #[allow(lint(self_transfer))]
 public fun battle(hero: Hero, arena: Arena, ctx: &mut TxContext) {
     
-    // TODO: Implement battle logic
-        // Hints:
-        // Destructure arena to get id, warrior, and owner
-    // TODO: Compare hero.hero_power() with warrior.hero_power()
-        // Hints: 
+    // Destructure arena to get id, warrior, and owner
+    let Arena { id, warrior, owner } = arena;
+    
+    // Capture IDs before transferring (since objects can't be used after transfer)
+    let hero_id = object::id(&hero);
+    let warrior_id = object::id(&warrior);
+    
+    // Compare hero.hero_power() with warrior.hero_power()
+    if (hero::hero_power(&hero) > hero::hero_power(&warrior)) {
         // If hero wins: both heroes go to ctx.sender()
+        transfer::public_transfer(hero, tx_context::sender(ctx));
+        transfer::public_transfer(warrior, tx_context::sender(ctx));
+        
+        // Emit ArenaCompleted event with winner/loser IDs
+        event::emit(ArenaCompleted {
+            winner_hero_id: hero_id,
+            loser_hero_id: warrior_id,
+            timestamp: tx_context::epoch_timestamp_ms(ctx),
+        });
+    } else {
         // If warrior wins: both heroes go to battle place owner
-    // TODO:  Emit BattlePlaceCompleted event with winner/loser IDs (Don't forget to use object::id(&warrior) or object::id(&hero) ). 
-        // Hints:  
-        // You have to emit this inside of the if else statements
-    // TODO: Delete the battle place ID 
+        transfer::public_transfer(hero, owner);
+        transfer::public_transfer(warrior, owner);
+        
+        // Emit ArenaCompleted event with winner/loser IDs
+        event::emit(ArenaCompleted {
+            winner_hero_id: warrior_id,
+            loser_hero_id: hero_id,
+            timestamp: tx_context::epoch_timestamp_ms(ctx),
+        });
+    };
+    
+    // Delete the battle place ID
+    object::delete(id);
 }
-
